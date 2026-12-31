@@ -79,9 +79,17 @@ def run_mlz_backtest(df, stop_mult=1.0, tgt_mult=2.0, look=10):
         if a is None or a < 20:
             i += 1; continue
         z = mlz.detect_zone(rows[:i+1], adx=a, look=look)
-        if z.get("setup") == "none" or z.get("trigger") == "none":
+        if z.get("setup") in ("none", "armed"):
+            # only take an actual trigger/breakout, not merely an armed zone
             i += 1; continue
-        trigger = z["trigger"]
+        trigger = z.get("trigger")
+        if trigger == "none":
+            # price already broke out (setup=breakout) — direction from zone edge
+            last_close = rows[i]["close"]
+            trigger = "break_upper" if last_close > z["zone_upper"] else \
+                      ("break_lower" if last_close < z["zone_lower"] else "none")
+        if trigger == "none":
+            i += 1; continue
         entry = rows[i+1]["open"]
         atr_v = mlz.atr(rows[:i+1], 14)[-1]
         if not atr_v: i += 1; continue

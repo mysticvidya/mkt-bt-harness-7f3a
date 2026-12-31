@@ -8,17 +8,27 @@ import os
 import sys
 
 
-def main() -> int:
+def find_generate_path() -> str:
+    """Locate rdagent's generate.py robustly. rdagent is a NAMESPACE package
+    (no __init__.py), so __file__ is None. Use __path__ instead."""
     import rdagent
 
-    path = os.path.join(
-        os.path.dirname(rdagent.__file__),
-        "scenarios",
-        "qlib",
-        "experiment",
-        "factor_data_template",
-        "generate.py",
-    )
+    for base in rdagent.__path__:  # type: ignore[attr-defined]
+        cand = os.path.join(
+            base,
+            "scenarios",
+            "qlib",
+            "experiment",
+            "factor_data_template",
+            "generate.py",
+        )
+        if os.path.exists(cand):
+            return cand
+    raise FileNotFoundError("Could not locate rdagent factor_data_template/generate.py")
+
+
+def main() -> int:
+    path = find_generate_path()
     print(f"generate.py at: {path}")
     src = open(path).read()
 

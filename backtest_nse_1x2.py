@@ -19,17 +19,28 @@ def load_parquet(name):
     import pandas as pd
     path = os.path.join(DATA_DIR, name + ".parquet")
     if not os.path.exists(path):
-        # fallback: direct raw URL (small files)
         url = "https://raw.githubusercontent.com/aswinv90/indian-market-historical-data/main/data/INDICES/%s.parquet" % name
         df = pd.read_parquet(url)
     else:
         df = pd.read_parquet(path)
     df = df.reset_index()
-    # standardize: has 'Date' index or 'date' column
-    if "Date" in df.columns: df = df.rename(columns={"Date":"date"})
-    if "date" not in df.columns: df = df.rename(columns={df.columns[0]:"date"})
+    # standardize case-insensitively
+    ren = {}
+    for c in df.columns:
+        cl = str(c).lower()
+        if cl in ("date","datetime","timestamp") and c not in ren:
+            ren[c] = "date"
+        elif cl in ("open","high","low","close","volume"):
+            ren[c] = cl
+    df = df.rename(columns=ren)
+    if "date" not in df.columns:
+        df = df.rename(columns={df.columns[0]:"date"})
     df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values("date").reset_index(drop=True)
+    # numeric coercion
+    for c in ["open","high","low","close","volume"]:
+        if c in df.columns:
+            df[c] = pd.to_numeric(df[c], errors="coerce")
+    df = df.dropna(subset=["open","high","low","close"]).sort_values("date").reset_index(drop=True)
     return df
 
 def ema(vals, n):

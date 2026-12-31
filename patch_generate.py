@@ -47,12 +47,17 @@ def main() -> int:
 data.to_hdf("./daily_pv_debug.h5", key="data")'''
 
     new = '''dbg = (
-    D.features(instruments, fields, start_time="2018-01-01", end_time="2019-12-31", freq="day")
+    (
+        D.features(instruments, fields, start_time="2018-01-01", end_time="2019-12-31", freq="day")
+        .swaplevel()
+        .sort_index()
+    )
     .swaplevel()
-    .sort_index()
 )
-avail = dbg.index.get_level_values("instrument").unique()
-sel = [s for s in data.reset_index()["instrument"].unique()[:100] if s in avail]
+# dbg index is now (instrument, datetime); instrument is level 0.
+# Only keep symbols that actually exist in the debug window (avoid KeyError).
+dbg_syms = set(dbg.index.get_level_values(0).unique())
+sel = [s for s in data.reset_index()["instrument"].unique()[:100] if s in dbg_syms]
 dbg = dbg.loc[sel].swaplevel().sort_index()
 
 dbg.to_hdf("./daily_pv_debug.h5", key="data")'''

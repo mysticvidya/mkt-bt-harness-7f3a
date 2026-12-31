@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'backtest_mlz.py'
+      - 'mlz.py'
       - '.github/workflows/mlz.yml'
 
 jobs:

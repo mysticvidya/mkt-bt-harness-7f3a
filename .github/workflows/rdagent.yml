@@ -66,6 +66,22 @@ jobs:
           sudo docker system prune -af --volumes 2>/dev/null || true
           df -h / | tail -1
 
+      - name: Download Qlib CN data (pre-seed so RD-Agent skips its broken qlib.run.get_data path)
+        shell: bash -el {0}
+        run: |
+          mkdir -p ~/.qlib/qlib_data/cn_data
+          cd ~/.qlib/qlib_data
+          if [ ! -d cn_data/calendars ]; then
+            echo "Downloading qlib_bin.tar.gz..."
+            curl -sL -o qlib_bin.tar.gz https://github.com/chenditc/investment_data/releases/latest/download/qlib_bin.tar.gz
+            echo "Archive size: $(du -h qlib_bin.tar.gz | cut -f1)"
+            tar -xzf qlib_bin.tar.gz -C cn_data --strip-components=1
+            rm -f qlib_bin.tar.gz
+          fi
+          echo "--- cn_data contents ---"
+          ls cn_data | head
+          du -sh cn_data
+
       - name: Run RD-Agent scenario
         shell: bash -el {0}
         env:

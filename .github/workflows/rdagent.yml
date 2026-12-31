@@ -72,7 +72,7 @@ jobs:
           SCENARIO=${{ inputs.scenario || 'fin_quant' }}
           STEPS=${{ inputs.steps || 5 }}
           echo "Running $SCENARIO for $STEPS steps"
-          rdagent $SCENARIO --steps $STEPS 2>&1 | tee rdagent_run.log
+          rdagent $SCENARIO --step-n $STEPS 2>&1 | tee rdagent_run.log
 
       - name: Upload artifacts
         if: always()

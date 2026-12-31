@@ -39,6 +39,9 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           CHAT_MODEL: ${{ secrets.CHAT_MODEL }}
+          OPENAI_API_BASE: ${{ secrets.OPENAI_API_BASE }}
+          LITELLM_PROXY_API_KEY: ${{ secrets.LITELLM_PROXY_API_KEY }}
+          LITELLM_PROXY_API_BASE: ${{ secrets.LITELLM_PROXY_API_BASE }}
           EMBEDDING_MODEL: ${{ secrets.EMBEDDING_MODEL }}
         run: |
           if [ -z "$OPENAI_API_KEY" ]; then
@@ -47,8 +50,11 @@ jobs:
           fi
           cat > .env <<EOF
           OPENAI_API_KEY=$OPENAI_API_KEY
-          CHAT_MODEL=${CHAT_MODEL:-gpt-4o-mini}
-          EMBEDDING_MODEL=${EMBEDDING_MODEL:-text-embedding-3-small}
+          CHAT_MODEL=${CHAT_MODEL:-sensenova-6.9-flash}
+          OPENAI_API_BASE=${OPENAI_API_BASE:-https://token.sensenova.ai/v1}
+          EMBEDDING_MODEL=${EMBEDDING_MODEL:-litellm_proxy/BAAI/bge-large-en-v1.5}
+          LITELLM_PROXY_API_KEY=${LITELLM_PROXY_API_KEY}
+          LITELLM_PROXY_API_BASE=${LITELLM_PROXY_API_BASE:-https://api.siliconflow.cn/v1}
           MODEL_COSTEER_ENV_TYPE=docker
           LANG=en_US.UTF-8
           EOF
@@ -58,6 +64,9 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           CHAT_MODEL: ${{ secrets.CHAT_MODEL }}
+          OPENAI_API_BASE: ${{ secrets.OPENAI_API_BASE }}
+          LITELLM_PROXY_API_KEY: ${{ secrets.LITELLM_PROXY_API_KEY }}
+          LITELLM_PROXY_API_BASE: ${{ secrets.LITELLM_PROXY_API_BASE }}
           EMBEDDING_MODEL: ${{ secrets.EMBEDDING_MODEL }}
         run: |
           SCENARIO=${{ inputs.scenario || 'fin_quant' }}

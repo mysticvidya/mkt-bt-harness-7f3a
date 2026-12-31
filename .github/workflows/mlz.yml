@@ -1,0 +1,38 @@
+name: MLZ Breakout Backtest
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'backtest_mlz.py'
+      - '.github/workflows/mlz.yml'
+
+jobs:
+  mlz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Install deps
+        run: |
+          pip install --quiet pandas pyarrow
+      - name: Download NSE data (free GitHub-hosted)
+        run: |
+          mkdir -p data
+          curl -sL -o data/NIFTY_50.parquet https://raw.githubusercontent.com/aswinv90/indian-market-historical-data/main/data/INDICES/NIFTY_50.parquet
+          curl -sL -o data/NIFTY_BANK.parquet https://raw.githubusercontent.com/aswinv90/indian-market-historical-data/main/data/INDICES/NIFTY_BANK.parquet
+      - name: Run MLZ backtest
+        env:
+          DATA_DIR: data
+        run: |
+          python3 backtest_mlz.py
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlz-backtest-results
+          path: mlz_backtest_results.json

@@ -48,9 +48,17 @@ jobs:
             echo "::error::OPENAI_API_KEY secret not set"
             exit 1
           fi
+          # LiteLLM requires the provider prefix (openai/) to route through the
+          # OpenAI-compatible endpoint. The secret may or may not carry it; normalize.
+          CHAT_MODEL_NORM="${CHAT_MODEL:-openai/sensenova-6.9-flash}"
+          case "$CHAT_MODEL_NORM" in
+            openai/*) ;;
+            *) CHAT_MODEL_NORM="openai/${CHAT_MODEL_NORM}" ;;
+          esac
+          echo "Using CHAT_MODEL=$CHAT_MODEL_NORM"
           cat > .env <<EOF
           OPENAI_API_KEY=$OPENAI_API_KEY
-          CHAT_MODEL=${CHAT_MODEL:-openai/sensenova-6.9-flash}
+          CHAT_MODEL=$CHAT_MODEL_NORM
           OPENAI_API_BASE=${OPENAI_API_BASE:-https://token.sensenova.ai/v1}
           EMBEDDING_MODEL=${EMBEDDING_MODEL:-litellm_proxy/BAAI/bge-large-en-v1.5}
           LITELLM_PROXY_API_KEY=${LITELLM_PROXY_API_KEY}
@@ -58,6 +66,7 @@ jobs:
           MODEL_COSTEER_ENV_TYPE=conda
           LANG=en_US.UTF-8
           EOF
+          cat .env
 
       - name: Free disk space (runner is only ~14GB; RD-Agent conda env + qlib data + torch are large)
         shell: bash -el {0}
@@ -108,6 +117,10 @@ jobs:
           SCENARIO=${{ inputs.scenario || 'fin_quant' }}
           STEPS=${{ inputs.steps || 5 }}
           echo "Running $SCENARIO for $STEPS steps"
+          # Same prefix normalization for the direct env path (in case RD-Agent reads env first)
+          CM="${CHAT_MODEL:-openai/sensenova-6.9-flash}"
+          case "$CM" in openai/*) ;; *) CM="openai/${CM}" ;; esac
+          export CHAT_MODEL="$CM"
           rdagent $SCENARIO --step-n $STEPS 2>&1 | tee rdagent_run.log
 
       - name: Upload artifacts

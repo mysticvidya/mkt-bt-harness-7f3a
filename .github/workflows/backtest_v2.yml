@@ -21,7 +21,39 @@ jobs:
       - name: Run backtest
         run: |
           python backtest_nse_1x2_v2.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: backtest-v2-results
-          path: backtest_v2_results.json
+      - name: Store results PRIVATELY in Neon
+        # Results are PRIVATE (Director rule). Code is public, results are not.
+        # GitHub secrets hold the Neon URL — values never appear in logs/public.
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          pip install pg8000
+          python - <<'EOF'
+          import os, json, sys
+          # store to Neon directly (no artifact upload, no public result)
+          import pg8000
+          from urllib.parse import urlparse
+          url = os.environ["NEON_DATABASE_URL"]
+          u = urlparse(url.replace("postgresql://","postgres://"))
+          conn = pg8000.connect(user=u.username, password=u.password,
+                                host=u.hostname, port=u.port or 5432, database=u.path.lstrip("/"))
+          cur = conn.cursor()
+          cur.execute("""CREATE TABLE IF NOT EXISTS backtest_results (
+              id SERIAL PRIMARY KEY, tag TEXT, symbol TEXT, combo TEXT,
+              n INTEGER, wr REAL, avgR REAL, tgt INTEGER, stop INTEGER,
+              timeout INTEGER, stored_at TIMESTAMPTZ DEFAULT now())""")
+          res = json.load(open("backtest_v2_results.json"))
+          for sym, info in res.items():
+              for combo, s in info.get("combos", {}).items():
+                  cur.execute("""INSERT INTO backtest_results (tag,symbol,combo,n,wr,avgR,tgt,stop,timeout)
+                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                      ("v2_confluence", sym, combo, s.get("n",0), s.get("wr",0.0),
+                       s.get("avgR",0.0), s.get("tgt",0), s.get("stop",0), s.get("timeout",0)))
+          conn.commit()
+          print("stored to Neon (private)")
+          EOF
+      - name: Cleanup public artifact
+        # Do NOT upload any artifact — results stay private in Neon.
+        run: |
+          rm -f backtest_v2_results.json
+          echo "no public artifact uploaded"

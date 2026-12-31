@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Patch RD-Agent's factor_data_template/generate.py to fix the daily_pv_debug
+KeyError. RD-Agent's original generate.py indexes the 2018-2019 debug window with
+the first 100 symbols of the FULL universe; symbols absent from the debug window
+cause `KeyError: ... not in index`. We intersect the selection with symbols that
+actually exist in the debug window."""
+import os
+import sys
+
+
+def main() -> int:
+    import rdagent
+
+    path = os.path.join(
+        os.path.dirname(rdagent.__file__),
+        "scenarios",
+        "qlib",
+        "experiment",
+        "factor_data_template",
+        "generate.py",
+    )
+    print(f"generate.py at: {path}")
+    src = open(path).read()
+
+    old = '''data = (
+    (
+        D.features(instruments, fields, start_time="2018-01-01", end_time="2019-12-31", freq="day")
+        .swaplevel()
+        .sort_index()
+    )
+    .swaplevel()
+    .loc[data.reset_index()["instrument"].unique()[:100]]
+    .swaplevel()
+    .sort_index()
+)
+
+data.to_hdf("./daily_pv_debug.h5", key="data")'''
+
+    new = '''dbg = (
+    D.features(instruments, fields, start_time="2018-01-01", end_time="2019-12-31", freq="day")
+    .swaplevel()
+    .sort_index()
+)
+avail = dbg.index.get_level_values("instrument").unique()
+sel = [s for s in data.reset_index()["instrument"].unique()[:100] if s in avail]
+dbg = dbg.loc[sel].swaplevel().sort_index()
+
+dbg.to_hdf("./daily_pv_debug.h5", key="data")'''
+
+    if old in src:
+        src = src.replace(old, new)
+        open(path, "w").write(src)
+        print("PATCHED generate.py OK")
+        return 0
+    print("WARNING: old block not found; generate.py may already be patched. Skipping.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

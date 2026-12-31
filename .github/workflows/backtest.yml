@@ -1,0 +1,44 @@
+name: NSE 1:2 Win-Rate Backtest
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'backtest_nse_1x2.py'
+      - '.github/workflows/backtest.yml'
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install deps
+        run: |
+          pip install --quiet pandas pyarrow
+
+      - name: Download NSE index data (free GitHub-hosted)
+        run: |
+          mkdir -p data
+          curl -sL -o data/NIFTY_50.parquet https://raw.githubusercontent.com/aswinv90/indian-market-historical-data/main/data/INDICES/NIFTY_50.parquet
+          curl -sL -o data/NIFTY_BANK.parquet https://raw.githubusercontent.com/aswinv90/indian-market-historical-data/main/data/INDICES/NIFTY_BANK.parquet
+          ls -la data/
+
+      - name: Run backtest
+        env:
+          DATA_DIR: data
+        run: |
+          python3 backtest_nse_1x2.py
+
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest-results
+          path: backtest_results.json

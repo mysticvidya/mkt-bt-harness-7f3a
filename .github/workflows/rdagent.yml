@@ -11,7 +11,7 @@ on:
       steps:
         description: 'Number of evolution steps (loop limit)'
         type: number
-        default: 5
+        default: 20
 
 jobs:
   rdagent-run:
@@ -21,12 +21,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up conda
+      - name: Set up conda (cached env)
         uses: conda-incubator/setup-miniconda@v3
         with:
           python-version: '3.10'
           auto-activate-base: false
           activate-environment: rdagent
+          cache-environment: true
+          cache-environment-key: rdagent-env-v1
 
       - name: Install RD-Agent
         shell: bash -el {0}
@@ -83,7 +85,15 @@ jobs:
           df -h / | tail -1
           du -sh ~ 2>/dev/null | tail -1
 
+      - name: Cache Qlib CN data (~577MB; avoids curl+extract on every run)
+        id: cache-qlib
+        uses: actions/cache@v4
+        with:
+          path: ~/.qlib/qlib_data/cn_data
+          key: qlib-cn-data-v1
+
       - name: Download Qlib CN data (pre-seed so RD-Agent skips its broken qlib.run.get_data path)
+        if: steps.cache-qlib.outputs.cache-hit != 'true'
         shell: bash -el {0}
         run: |
           mkdir -p ~/.qlib/qlib_data/cn_data
@@ -115,7 +125,7 @@ jobs:
           EMBEDDING_MODEL: ${{ secrets.EMBEDDING_MODEL }}
         run: |
           SCENARIO=${{ inputs.scenario || 'fin_quant' }}
-          STEPS=${{ inputs.steps || 5 }}
+          STEPS=${{ inputs.steps || 20 }}
           echo "Running $SCENARIO for $STEPS steps"
           # Same prefix normalization for the direct env path (in case RD-Agent reads env first)
           CM="${CHAT_MODEL:-openai/sensenova-6.9-flash}"

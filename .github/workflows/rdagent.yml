@@ -123,6 +123,8 @@ jobs:
           LITELLM_PROXY_API_KEY: ${{ secrets.LITELLM_PROXY_API_KEY }}
           LITELLM_PROXY_API_BASE: ${{ secrets.LITELLM_PROXY_API_BASE }}
           EMBEDDING_MODEL: ${{ secrets.EMBEDDING_MODEL }}
+          MLFLOW_ALLOW_FILE_STORE: 'true'
+          MLFLOW_TRACKING_URI: 'sqlite:///mlflow.db'
         run: |
           SCENARIO=${{ inputs.scenario || 'fin_quant' }}
           STEPS=${{ inputs.steps || 20 }}

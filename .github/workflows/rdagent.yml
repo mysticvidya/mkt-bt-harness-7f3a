@@ -55,9 +55,16 @@ jobs:
           EMBEDDING_MODEL=${EMBEDDING_MODEL:-litellm_proxy/BAAI/bge-large-en-v1.5}
           LITELLM_PROXY_API_KEY=${LITELLM_PROXY_API_KEY}
           LITELLM_PROXY_API_BASE=${LITELLM_PROXY_API_BASE:-https://api.siliconflow.cn/v1}
-          MODEL_COSTEER_ENV_TYPE=docker
+          MODEL_COSTEER_ENV_TYPE=conda
           LANG=en_US.UTF-8
           EOF
+
+      - name: Free disk space (runner is only ~14GB; RD-Agent conda env + qlib data are large)
+        shell: bash -el {0}
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/graalvm /usr/local/.ghcup 2>/dev/null || true
+          sudo docker system prune -af --volumes 2>/dev/null || true
+          df -h / | tail -1
 
       - name: Run RD-Agent scenario
         shell: bash -el {0}

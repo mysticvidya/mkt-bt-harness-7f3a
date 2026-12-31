@@ -59,12 +59,20 @@ jobs:
           LANG=en_US.UTF-8
           EOF
 
-      - name: Free disk space (runner is only ~14GB; RD-Agent conda env + qlib data are large)
+      - name: Free disk space (runner is only ~14GB; RD-Agent conda env + qlib data + torch are large)
         shell: bash -el {0}
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/graalvm /usr/local/.ghcup 2>/dev/null || true
+          # Remove heavy preinstalled toolchains we don't use
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/graalvm /usr/local/.ghcup /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+          sudo rm -rf /usr/local/swift /opt/microsoft /usr/local/.cache 2>/dev/null || true
+          # Free conda/pip caches before big installs
+          rm -rf ~/.conda/pkgs 2>/dev/null || true
+          rm -rf ~/.cache/pip 2>/dev/null || true
+          # Prune docker (RD-Agent builds local_qlib image)
           sudo docker system prune -af --volumes 2>/dev/null || true
+          echo "=== disk after cleanup ==="
           df -h / | tail -1
+          du -sh ~ 2>/dev/null | tail -1
 
       - name: Download Qlib CN data (pre-seed so RD-Agent skips its broken qlib.run.get_data path)
         shell: bash -el {0}

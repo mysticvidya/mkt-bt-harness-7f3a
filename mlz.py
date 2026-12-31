@@ -61,8 +61,9 @@ def atr(rows, n=14):
 
 
 def bollinger_width(closes, n=20, k=2):
-    """BB width for the last bar + previous bar. Returns (width_now, width_prev, mid, upper, lower)."""
-    if len(closes) < n+2: return (None,)*5
+    """BB width for the last bar + previous bar + the mean width of the last 60 bars.
+    Returns (width_now, width_prev, width_mean60, mid, upper, lower)."""
+    if len(closes) < n+2: return (None,)*6
     def _w(i):
         window = closes[i+1-n:i+1]
         m = sum(window)/n
@@ -71,7 +72,12 @@ def bollinger_width(closes, n=20, k=2):
         return (2*k*sd/m if m else 0), m, m+k*sd, m-k*sd
     w_now, mid, up, lo = _w(len(closes)-1)
     w_prev = _w(len(closes)-2)[0]
-    return w_now, w_prev, mid, up, lo
+    # mean width over the last 60 bars (the squeeze baseline)
+    widths = []
+    for i in range(max(n, len(closes)-60), len(closes)):
+        widths.append(_w(i)[0])
+    w_mean = sum(widths)/len(widths) if widths else w_now
+    return w_now, w_prev, w_mean, mid, up, lo
 
 
 def donchian_range(rows, look=10):
@@ -95,11 +101,12 @@ def detect_zone(rows, adx=None, look=10, squeeze_threshold=0.6, min_range_atr=0.
     if not a_now:
         return {"setup": "none", "notes": ["no ATR"]}
 
-    # Bollinger squeeze
-    bw, bw_prev, bb_mid, bb_up, bb_lo = bollinger_width(closes, 20, 2)
+    # Bollinger squeeze: width now well below its recent (60-bar) mean.
+    bw, bw_prev, bw_mean, bb_mid, bb_up, bb_lo = bollinger_width(closes, 20, 2)
     if bw is None:
         return {"setup": "none", "notes": ["no BB"]}
-    squeeze = bw_prev is not None and bw < bw_prev * squeeze_threshold
+    # Squeeze = width is meaningfully below its 60-bar baseline (e.g. <= 75% of mean)
+    squeeze = bw_mean is not None and bw <= bw_mean * 0.75
 
     # Donchian zone (the consolidation range)
     dz_hi, dz_lo = donchian_range(rows, look)
@@ -126,7 +133,7 @@ def detect_zone(rows, adx=None, look=10, squeeze_threshold=0.6, min_range_atr=0.
 
     # Score: squeeze + trend + range tightness + ADX
     score = 0; notes = []
-    if squeeze: score += 3; notes.append(f"BB squeeze {bw:.3f}<-{bw_prev:.3f}")
+    if squeeze: score += 3; notes.append(f"BB squeeze {bw:.3f}<=0.75x mean {bw_mean:.3f}")
     if adx_use >= 20:
         score += 2; notes.append(f"ADX {adx_use:.1f} trend")
         if trend_dir == "UP": notes.append("structure UP")
@@ -136,8 +143,20 @@ def detect_zone(rows, adx=None, look=10, squeeze_threshold=0.6, min_range_atr=0.
     if trigger != "none":
         score += 2; notes.append(f"trigger {trigger} (at edge)")
 
-    setup = "squeeze_breakout" if (squeeze and trigger != "none" and adx_use >= 20) else \
-            ("coil" if (range_atr <= 1.2 and trigger != "none") else "none")
+    # Setup: a Momentum Launch Zone is ARMED when a genuine squeeze + trend exist,
+    # and the price is at/near the consolidation edge (breakout imminent). We fire
+    # when the breakout actually happens too (price beyond the zone edge).
+    setup = "none"
+    if squeeze and adx_use >= 20:
+        # zone armed; trigger if price at edge OR just broke through
+        if trigger != "none":
+            setup = "squeeze_breakout"
+        elif last_close > dz_hi or last_close < dz_lo:
+            setup = "breakout"
+        else:
+            setup = "armed"
+    elif range_atr <= 1.2 and trigger != "none":
+        setup = "coil"
 
     return {
         "zone_upper": dz_hi, "zone_lower": dz_lo,

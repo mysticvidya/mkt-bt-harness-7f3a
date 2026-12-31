@@ -82,6 +82,46 @@ jobs:
           ls cn_data | head
           du -sh cn_data
 
+      - name: Patch RD-Agent generate.py (fix daily_pv_debug KeyError for missing symbols)
+        shell: bash -el {0}
+        run: |
+          GP=$(python -c "import rdagent, os; print(os.path.join(os.path.dirname(rdagent.__file__), 'scenarios', 'qlib', 'experiment', 'factor_data_template', 'generate.py'))")
+          echo "generate.py at: $GP"
+          python - "$GP" <<'PYEOF'
+import sys, re
+path = sys.argv[1]
+src = open(path).read()
+old = '''data = (
+    (
+        D.features(instruments, fields, start_time="2018-01-01", end_time="2019-12-31", freq="day")
+        .swaplevel()
+        .sort_index()
+    )
+    .swaplevel()
+    .loc[data.reset_index()["instrument"].unique()[:100]]
+    .swaplevel()
+    .sort_index()
+)
+
+data.to_hdf("./daily_pv_debug.h5", key="data")'''
+new = '''dbg = (
+    D.features(instruments, fields, start_time="2018-01-01", end_time="2019-12-31", freq="day")
+    .swaplevel()
+    .sort_index()
+)
+avail = dbg.index.get_level_values("instrument").unique()
+sel = [s for s in data.reset_index()["instrument"].unique()[:100] if s in avail]
+dbg = dbg.loc[sel].swaplevel().sort_index()
+
+dbg.to_hdf("./daily_pv_debug.h5", key="data")'''
+if old in src:
+    src = src.replace(old, new)
+    open(path, 'w').write(src)
+    print("PATCHED generate.py OK")
+else:
+    print("WARNING: old block not found, generate.py may already differ; skipping")
+PYEOF
+
       - name: Run RD-Agent scenario
         shell: bash -el {0}
         env:

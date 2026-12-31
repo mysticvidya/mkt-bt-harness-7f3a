@@ -114,6 +114,20 @@ jobs:
         run: |
           python patch_generate.py
 
+      - name: Pre-create rdagent4qlib conda env (so QlibCondaEnv.prepare() skips rebuild)
+        shell: bash -el {0}
+        run: |
+          if ! conda env list | grep -q rdagent4qlib; then
+            echo "Creating rdagent4qlib env (same deps as QlibCondaEnv.prepare())..."
+            conda create -y -n rdagent4qlib python=3.10
+            conda run -n rdagent4qlib pip install --upgrade pip cython
+            conda run -n rdagent4qlib pip install "git+https://github.com/microsoft/qlib.git@2fb9380b342556ddb50a4b24e4fe8655d548b2b8"
+            conda run -n rdagent4qlib pip install catboost xgboost tables torch
+          else
+            echo "rdagent4qlib already exists, skipping create"
+          fi
+          conda env list | grep rdagent4qlib
+
       - name: Run RD-Agent scenario
         shell: bash -el {0}
         env:

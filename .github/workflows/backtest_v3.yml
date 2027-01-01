@@ -1,0 +1,49 @@
+name: Backtest V3 (Intraday Multi-Instrument)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'backtest_intraday_v3.py'
+      - '.github/workflows/backtest_v3.yml'
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: pip install yfinance pandas numpy
+      - name: Run intraday backtest
+        run: python backtest_intraday_v3.py
+      - name: Store results PRIVATELY in Neon
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          pip install pg8000
+          python - <<'EOF'
+          import os, json, pg8000
+          from urllib.parse import urlparse
+          u = urlparse(os.environ["NEON_DATABASE_URL"].replace("postgresql://","postgres://"))
+          conn = pg8000.connect(user=u.username, password=u.password, host=u.hostname,
+                                port=u.port or 5432, database=u.path.lstrip("/"))
+          cur = conn.cursor()
+          cur.execute("""CREATE TABLE IF NOT EXISTS backtest_results (
+              id SERIAL PRIMARY KEY, tag TEXT, symbol TEXT, combo TEXT,
+              n INTEGER, wr REAL, avgR REAL, tgt INTEGER, stop INTEGER,
+              timeout INTEGER, stored_at TIMESTAMPTZ DEFAULT now())""")
+          res = json.load(open("backtest_v3_intraday.json"))
+          for sym, info in res.items():
+              if "results" not in info: continue
+              for combo, s in info["results"].items():
+                  cur.execute("""INSERT INTO backtest_results (tag,symbol,combo,n,wr,avgR)
+                      VALUES (%s,%s,%s,%s,%s,%s)""",
+                      ("v3_intraday", sym, combo, s.get("n",0), s.get("wr",0.0), s.get("avgR",0.0)))
+          conn.commit()
+          print("stored v3 intraday to Neon (private)")
+          EOF
+      - name: No public artifact
+        run: rm -f backtest_v3_intraday.json

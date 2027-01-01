@@ -1,0 +1,55 @@
+name: Backtest V5 (Open-Source Strategies + HMM)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'backtest_opensource_v5.py'
+      - '.github/workflows/backtest_v5.yml'
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: pip install yfinance pandas numpy scikit-learn hmmlearn pg8000
+      - name: Run open-source strategy backtest
+        run: python backtest_opensource_v5.py
+      - name: Store results PRIVATELY in Neon
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          python - <<'EOF'
+          import os, json, pg8000
+          from urllib.parse import urlparse
+          u = urlparse(os.environ["NEON_DATABASE_URL"].replace("postgresql://","postgres://"))
+          conn = pg8000.connect(user=u.username, password=u.password, host=u.hostname,
+                                port=u.port or 5432, database=u.path.lstrip("/"))
+          cur = conn.cursor()
+          cur.execute("""CREATE TABLE IF NOT EXISTS backtest_results (
+              id SERIAL PRIMARY KEY, tag TEXT, symbol TEXT, combo TEXT,
+              n INTEGER, wr REAL, avgR REAL, stored_at TIMESTAMPTZ DEFAULT now())""")
+          res = json.load(open("backtest_v5_opensource.json"))
+          for sym, info in res.items():
+              if "error" in info: continue
+              for combo, s in (info.get("by_strategy") or {}).items():
+                  cur.execute("""INSERT INTO backtest_results (tag,symbol,combo,n,wr,avgR)
+                      VALUES (%s,%s,%s,%s,%s,%s)""",
+                      ("v5_opensource", sym, combo, s.get("n",0), s.get("wr",0.0), s.get("avgR",0.0)))
+              s = info.get("all") or {}
+              cur.execute("""INSERT INTO backtest_results (tag,symbol,combo,n,wr,avgR)
+                  VALUES (%s,%s,%s,%s,%s,%s)""",
+                  ("v5_opensource", sym, "ALL", s.get("n",0), s.get("wr",0.0), s.get("avgR",0.0)))
+              s = info.get("hmm_filtered") or {}
+              cur.execute("""INSERT INTO backtest_results (tag,symbol,combo,n,wr,avgR)
+                  VALUES (%s,%s,%s,%s,%s,%s)""",
+                  ("v5_opensource", sym, "HMM_FILTERED", s.get("n",0), s.get("wr",0.0), s.get("avgR",0.0)))
+          conn.commit()
+          print("stored v5 opensource to Neon (private)")
+          EOF
+      - name: No public artifact
+        run: rm -f backtest_v5_opensource.json

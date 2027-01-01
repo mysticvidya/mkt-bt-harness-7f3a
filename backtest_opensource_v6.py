@@ -110,10 +110,11 @@ def orb_signals(df, a14, sl_mult, tgt_mult, adx_min=None, ema_trend=False, buf_p
             break
     return sigs
 
-def simulate(df, sigs, maxbars, theta_per_bar=0.006, delta=0.5):
-    """Index-point exit AND option-premium exit (delta + theta)."""
+def simulate(df, sigs, maxbars, theta_per_bar=0.006):
+    """Index-point exit AND option-premium exit (ATM long option, delta+theta)."""
     highs = df["high"].tolist(); lows = df["low"].tolist(); closes = df["close"].tolist()
     out = []; used = set()
+    DELTA = 0.5
     for s in sigs:
         i = s["i"]
         if i in used: continue
@@ -134,13 +135,15 @@ def simulate(df, sigs, maxbars, theta_per_bar=0.006, delta=0.5):
         if outcome is None:
             outcome = "timeout"; ex = closes[min(j, len(df)-1)]
         r_index = (ex - entry) / risk if side == "long" else (entry - ex) / risk
-        # option premium: entry premium = entry*delta ; SL/TGT applied on premium
-        prem_entry = entry * delta
-        prem_exit = prem_entry + delta * ((ex - entry) if side == "long" else (entry - ex))
-        # theta decay over holding bars
+        # option premium model (ATM long option):
+        #   P0 = entry * 0.005 (ATM premium ~0.5% of index)
+        #   premium change = delta * index move ; theta drag = theta_per_bar*P0 per bar
         bars_held = max(1, j - i)
-        prem_exit = max(0.05, prem_exit * (1 - theta_per_bar) ** bars_held)
-        r_prem = (prem_exit - prem_entry) / (prem_entry * (risk / entry)) if risk else 0
+        P0 = entry * 0.005
+        theta_total = theta_per_bar * P0 * bars_held
+        move = (ex - entry) if side == "long" else (entry - ex)
+        risk_prem = DELTA * risk
+        r_prem = (DELTA * move - theta_total) / risk_prem if risk_prem else 0
         out.append({**s, "outcome": outcome, "r": r_index, "r_prem": r_prem})
     return out
 

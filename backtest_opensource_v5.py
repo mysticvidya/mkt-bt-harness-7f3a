@@ -25,7 +25,7 @@ def load_yf(ticker, interval="15m", period="60d"):
     if df is None or len(df) == 0: return None
     df.columns = df.columns.get_level_values(0)
     df = df.dropna(subset=["Open", "High", "Low", "Close"]).reset_index()
-    return df.rename(columns={"Datetime": "date", "Open": "open", "High": "high",
+    return df.rename(columns={"Datetime": "date", "Date": "date", "Open": "open", "High": "high",
                               "Low": "low", "Close": "close", "Volume": "volume"})
 
 def ema(vals, n):

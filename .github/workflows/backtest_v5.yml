@@ -33,6 +33,7 @@ jobs:
           cur.execute("""CREATE TABLE IF NOT EXISTS backtest_results (
               id SERIAL PRIMARY KEY, tag TEXT, symbol TEXT, combo TEXT,
               n INTEGER, wr REAL, avgR REAL, stored_at TIMESTAMPTZ DEFAULT now())""")
+          cur.execute("""DELETE FROM backtest_results WHERE tag='v5_opensource'""")
           res = json.load(open("backtest_v5_opensource.json"))
           for sym, info in res.items():
               if "error" in info: continue

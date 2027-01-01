@@ -1,0 +1,46 @@
+name: Backtest V5c (ORB Fine-Tune Grid)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'backtest_opensource_v5c.py'
+      - '.github/workflows/backtest_v5c.yml'
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install deps
+        run: pip install yfinance pandas numpy
+      - name: Run ORB fine-tune grid
+        run: python backtest_opensource_v5c.py
+      - name: Store results PRIVATELY in Neon
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          pip install pg8000
+          python - <<'EOF'
+          import os, json, pg8000
+          from urllib.parse import urlparse
+          u = urlparse(os.environ["NEON_DATABASE_URL"].replace("postgresql://","postgres://"))
+          conn = pg8000.connect(user=u.username, password=u.password, host=u.hostname,
+                                port=u.port or 5432, database=u.path.lstrip("/"))
+          cur = conn.cursor()
+          cur.execute("DELETE FROM backtest_results WHERE tag='v5c_orb'")
+          res = json.load(open("backtest_v5c_orb.json"))
+          for sym, info in res.items():
+              if "error" in info: continue
+              for combo, s in info.get("grid", {}).items():
+                  cur.execute("""INSERT INTO backtest_results (tag,symbol,combo,n,wr,avgR)
+                      VALUES (%s,%s,%s,%s,%s,%s)""",
+                      ("v5c_orb", sym, combo, s.get("n",0), s.get("wr",0.0), s.get("avgR",0.0)))
+          conn.commit()
+          print("stored v5c to Neon")
+          EOF
+      - name: No public artifact
+        run: rm -f backtest_v5c_orb.json
